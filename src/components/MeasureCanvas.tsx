@@ -11,6 +11,7 @@ type Props = {
   showOverlay: boolean;
   lengthCm: number | null;
   dateStr: string;
+  previewCircle?: { center: Point; radius: number };
   onTap: (point: Point) => void;
   disabled?: boolean;
 };
@@ -24,6 +25,7 @@ export default function MeasureCanvas({
   showOverlay,
   lengthCm,
   dateStr,
+  previewCircle,
   onTap,
   disabled = false,
 }: Props) {
@@ -41,6 +43,7 @@ export default function MeasureCanvas({
       showOverlay,
       lengthCm,
       dateStr,
+      previewCircle,
     });
   }, [
     image,
@@ -51,6 +54,7 @@ export default function MeasureCanvas({
     showOverlay,
     lengthCm,
     dateStr,
+    previewCircle,
   ]);
 
   useEffect(() => {

@@ -1,32 +1,10 @@
+import { CANVAS_COLORS } from '../colors';
+import { PRODUCT_NAME } from '../brand';
+
 export type Point = { x: number; y: number };
 
-export type ReferencePreset = {
-  id: string;
-  label: string;
-  lengthCm: number;
-  hint: string;
-};
-
-export const REFERENCE_PRESETS: ReferencePreset[] = [
-  {
-    id: 'coin-100',
-    label: '100円玉（直径）',
-    lengthCm: 2.26,
-    hint: '100円玉の左右端をタップ',
-  },
-  {
-    id: 'cap',
-    label: 'ペットボトルキャップ（直径）',
-    lengthCm: 2.8,
-    hint: 'キャップの左右端をタップ',
-  },
-  {
-    id: 'custom',
-    label: 'カスタム',
-    lengthCm: 0,
-    hint: '基準物の両端をタップ',
-  },
-];
+/** 100円玉の直径 (cm) */
+export const COIN_100_DIAMETER_CM = 2.26;
 
 export function distance(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
@@ -62,29 +40,67 @@ export function getCanvasPoint(
   };
 }
 
-export function drawMarker(
+export const FLAT_COLORS = CANVAS_COLORS;
+
+export function drawEndpointMarker(
   ctx: CanvasRenderingContext2D,
   point: Point,
+  linePartner: Point | null,
   color: string,
   label?: string,
 ) {
-  ctx.save();
-  ctx.fillStyle = color;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
+  const tickHalf = 16;
+  const lineWidth = 2;
 
+  let perpX = 0;
+  let perpY = 1;
+  if (linePartner) {
+    const len = Math.hypot(linePartner.x - point.x, linePartner.y - point.y);
+    if (len > 0) {
+      const alongX = (linePartner.x - point.x) / len;
+      const alongY = (linePartner.y - point.y) / len;
+      perpX = -alongY;
+      perpY = alongX;
+    }
+  }
+
+  ctx.save();
+  ctx.lineCap = 'butt';
+
+  const x1 = point.x - perpX * tickHalf;
+  const y1 = point.y - perpY * tickHalf;
+  const x2 = point.x + perpX * tickHalf;
+  const y2 = point.y + perpY * tickHalf;
+
+  ctx.strokeStyle = FLAT_COLORS.white;
+  ctx.lineWidth = lineWidth + 2;
   ctx.beginPath();
-  ctx.arc(point.x, point.y, 8, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
   ctx.stroke();
 
   if (label) {
-    ctx.font = 'bold 14px sans-serif';
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 3;
-    ctx.strokeText(label, point.x + 12, point.y - 12);
-    ctx.fillText(label, point.x + 12, point.y - 12);
+    const fontSize = 13;
+    ctx.font = `700 ${fontSize}px sans-serif`;
+    const textW = ctx.measureText(label).width;
+    const padX = 6;
+    const padY = 4;
+    const tagW = textW + padX * 2;
+    const tagH = fontSize + padY * 2;
+    const tagX = point.x + perpX * (tickHalf + 8);
+    const tagY = point.y + perpY * (tickHalf + 8) - tagH / 2;
+
+    ctx.fillStyle = color;
+    ctx.fillRect(tagX, tagY, tagW, tagH);
+    ctx.fillStyle = FLAT_COLORS.white;
+    ctx.fillText(label, tagX + padX, tagY + tagH - padY - 2);
   }
   ctx.restore();
 }
@@ -98,8 +114,8 @@ export function drawLine(
 ) {
   ctx.save();
   ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
-  if (dashed) ctx.setLineDash([8, 6]);
+  ctx.lineWidth = 2;
+  if (dashed) ctx.setLineDash([10, 6]);
   ctx.beginPath();
   ctx.moveTo(a.x, a.y);
   ctx.lineTo(b.x, b.y);
@@ -123,18 +139,34 @@ export function drawOverlay(
   const boxWidth = Math.max(200, canvasWidth * 0.55);
 
   ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+  ctx.fillStyle = FLAT_COLORS.overlay;
   ctx.fillRect(padding, canvasHeight - boxHeight - padding, boxWidth, boxHeight);
 
-  ctx.font = `bold ${fontSize}px sans-serif`;
-  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 ${fontSize}px sans-serif`;
+  ctx.fillStyle = FLAT_COLORS.white;
   lines.forEach((line, i) => {
     ctx.fillText(line, padding * 1.5, canvasHeight - boxHeight - padding + padding + lineHeight * (i + 0.75));
   });
 
-  ctx.font = `bold ${fontSize * 0.7}px sans-serif`;
-  ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  ctx.fillText('Digital Gyotaku', padding * 1.5, canvasHeight - padding - 4);
+  ctx.font = `700 ${fontSize * 0.65}px sans-serif`;
+  ctx.globalAlpha = 0.75;
+  ctx.fillText(PRODUCT_NAME, padding * 1.5, canvasHeight - padding - 4);
+  ctx.restore();
+}
+
+export function drawCirclePreview(
+  ctx: CanvasRenderingContext2D,
+  center: Point,
+  radius: number,
+  color: string,
+) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 6]);
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -149,29 +181,41 @@ export function renderScene(
     showOverlay: boolean;
     lengthCm: number | null;
     dateStr: string;
+    previewCircle?: { center: Point; radius: number };
   },
 ) {
   ctx.clearRect(0, 0, canvasWidth, canvasHeight);
   ctx.drawImage(image, 0, 0, canvasWidth, canvasHeight);
 
+  if (options.previewCircle) {
+    drawCirclePreview(
+      ctx,
+      options.previewCircle.center,
+      options.previewCircle.radius,
+      FLAT_COLORS.coin,
+    );
+  }
+
   if (options.referencePoints.length === 2) {
-    drawLine(ctx, options.referencePoints[0], options.referencePoints[1], '#fbbf24');
-    drawMarker(ctx, options.referencePoints[0], '#fbbf24', '基準1');
-    drawMarker(ctx, options.referencePoints[1], '#fbbf24', '基準2');
+    const [a, b] = options.referencePoints;
+    drawLine(ctx, a, b, FLAT_COLORS.coin);
+    drawEndpointMarker(ctx, a, b, FLAT_COLORS.coin, '基準1');
+    drawEndpointMarker(ctx, b, a, FLAT_COLORS.coin, '基準2');
   } else {
     options.referencePoints.forEach((p, i) => {
-      drawMarker(ctx, p, '#fbbf24', `基準${i + 1}`);
+      drawEndpointMarker(ctx, p, null, FLAT_COLORS.coin, `基準${i + 1}`);
     });
   }
 
   if (options.fishPoints.length === 2) {
-    drawLine(ctx, options.fishPoints[0], options.fishPoints[1], '#38bdf8');
-    drawMarker(ctx, options.fishPoints[0], '#38bdf8', '頭');
-    drawMarker(ctx, options.fishPoints[1], '#38bdf8', '尾');
+    const [a, b] = options.fishPoints;
+    drawLine(ctx, a, b, FLAT_COLORS.measure);
+    drawEndpointMarker(ctx, a, b, FLAT_COLORS.measure, '頭');
+    drawEndpointMarker(ctx, b, a, FLAT_COLORS.measure, '尾');
   } else {
     options.fishPoints.forEach((p, i) => {
       const label = i === 0 ? '頭' : '尾';
-      drawMarker(ctx, p, '#38bdf8', label);
+      drawEndpointMarker(ctx, p, null, FLAT_COLORS.measure, label);
     });
   }
 
